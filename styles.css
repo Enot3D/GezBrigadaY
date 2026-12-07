@@ -124,3 +124,18 @@
 #coordinateRows > [data-coordinate-variant] > strong{
   grid-column:1/-1;
 }
+
+.fixture-photo-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  justify-items:start;
+  gap:8px;
+  max-width:22rem;
+}
+.fixture-photo-grid > strong{
+  grid-column:1/-1;
+}
+.fixture-photo-grid > button{
+  max-width:100%;
+  white-space:normal;
+}
