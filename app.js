@@ -243,8 +243,12 @@ const oldToolsSummary=toolsSummaryMarkup;
 toolsSummaryMarkup=part=>`<span class="tool-summary-list">${toolList(part).map((tool,index)=>`<span><b>${escapeHtml(tool.position)}</b><em>${escapeHtml(tool.type)}</em><strong>${escapeHtml(tool.detail)}</strong>${tool.photoId||canEditProduction()?photoButton(tool,index):''}</span>`).join('')}</span>`;
 toolsMarkup=part=>`<div class="tool-check-list">${toolList(part).map((tool,index)=>`<div class="tool-with-photo"><button type="button" class="tool-check-row${workflowMeasuredTools.has(tool.position)?' measured':''}" data-tool-key="${escapeHtml(tool.position)}"><strong>${escapeHtml(tool.position)}</strong><span>${escapeHtml(tool.type)}</span><b>${escapeHtml(tool.detail)}</b><small>Нажмите, чтобы выбрать для замера</small></button>${tool.photoId||canEditProduction()?photoButton(tool,index):''}</div>`).join('')}</div>`;
 const partPhotoSides = {common: '', left: 'Левая', right: 'Правая'};
-const partPhotoTypes = {part: 'Фото детали', fixture: 'Фото приспособления'};
-
+const partPhotoTypes = {
+ part: 'Фото детали',
+ fixture: 'Общее фото приспособления',
+ 'fixture-table-1': 'Приспособление · Стол 1',
+ 'fixture-table-2': 'Приспособление · Стол 2',
+};
 const variantFields = {
  left: {label: 'partLeftLabel', fixtureCode: 'partLeftFixtureCode'},
  right: {label: 'partRightLabel', fixtureCode: 'partRightFixtureCode'},
@@ -287,9 +291,16 @@ function renderPartPhotoButtons(part){
   <strong>Выберите вариант детали</strong>
   ${Object.keys(variantFields).map(key=>`<button type="button" class="secondary-btn part-variant-option" aria-pressed="${side===key}" data-part-variant="${key}">${escapeHtml(variantLabel(part,key))}</button>`).join('')}
  </div>` : '';
- const photos=part && side ? `<div class="part-photo-row" role="group" aria-label="Фотографии детали">
-  ${Object.entries(partPhotoTypes).map(([type,label])=>`<button type="button" class="tool-photo-button" data-part-photo="${type}" data-photo-side="${side}">${label}</button>`).join('')}
- </div>` : '';
+ const photos=part && side ? `
+  <div class="part-photo-row">
+   <button type="button" class="tool-photo-button" data-part-photo="part" data-photo-side="${side}">Фото детали</button>
+  </div>
+  <div class="part-photo-row" role="group" aria-label="Фото приспособления">
+   <strong>Приспособление</strong>
+   <button type="button" class="tool-photo-button" data-part-photo="fixture-table-1" data-photo-side="${side}">Стол 1 · Фото</button>
+   <button type="button" class="tool-photo-button" data-part-photo="fixture-table-2" data-photo-side="${side}">Стол 2 · Фото</button>
+   <button type="button" class="tool-photo-button" data-part-photo="fixture" data-photo-side="${side}">Общее фото</button>
+  </div>` : '';
  const fixture=paired && side ? `<div>Код приспособления <strong>${escapeHtml(part.variants?.[side]?.fixtureCode || 'Не задан')}</strong></div>` : '';
  $('workflowPartPhotos').innerHTML=choices+photos+fixture;
 }
