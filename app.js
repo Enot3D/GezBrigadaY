@@ -282,8 +282,8 @@ function fillPartVariants(part){
 
 function readPartVariants(part){
  return Object.fromEntries(Object.entries(variantFields).map(([side,fields])=>[side,{
-  label:$(fields.label).value.trim(),
   ...part?.variants?.[side],
+  label:$(fields.label).value.trim(),
   fixtureCode1:$(fields.table1).value.trim(),
   fixtureCode2:$(fields.table2).value.trim(),
  }]));
