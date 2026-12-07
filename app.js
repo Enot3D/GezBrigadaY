@@ -90,7 +90,7 @@ const workflowSteps = [
   { title: 'Замер инструмента', label: 'ИЗМЕРЕНИЕ', text: 'Выполните замер инструмента на станке и внесите полученные значения в таблицу коррекций.', value: part => `T${part.cell?.match(/\d+/)?.[0] || '04'} · длина 86.420 · радиус 6.000` },
   { title: 'Проверка нулевых координат', label: 'НУЛЬ ДЕТАЛИ', text: 'Проверьте привязку детали и убедитесь, что рабочий ноль соответствует карте запуска.', value: part => `<div class="coordinate-table setter-coordinate-grid">${coordinateRows(part)}</div>` }
 ];
-function openWorkflow(part){ workflowPart=part; workflowMode='quick'; workflowStep=0; workflowMachineId=''; workflowMeasuredTools=new Set(); $('workflowBackdrop').classList.remove('hidden'); $('workflowTitle').textContent=part.name; $('workflowCode').textContent=part.code; const machines=machinesForPart(part); $('workflowMachines').innerHTML=machines.length ? machines.map(machine=>`<button type="button" class="machine-choice-btn" data-machine-id="${machine.id}"><strong>${machine.number}</strong><span>${machine.name}</span></button>`).join('') : '<div class="empty-state">Для этой детали пока нет станков с заполненной программой.</div>'; renderWorkflow(); }
+function openWorkflow(part){ workflowVariant=''; workflowPart=part; workflowMode='quick'; workflowStep=0; workflowMachineId=''; workflowMeasuredTools=new Set(); $('workflowBackdrop').classList.remove('hidden'); $('workflowTitle').textContent=part.name; $('workflowCode').textContent=part.code; const machines=machinesForPart(part); $('workflowMachines').innerHTML=machines.length ? machines.map(machine=>`<button type="button" class="machine-choice-btn" data-machine-id="${machine.id}"><strong>${machine.number}</strong><span>${machine.name}</span></button>`).join('') : '<div class="empty-state">Для этой детали пока нет станков с заполненной программой.</div>'; renderWorkflow(); }
 function coordinateList(part){ if(Array.isArray(part.coordinates)) return part.coordinates.slice(0,2); return blankCoordinates.map(coordinate=>({...coordinate})); }
 function hasFixture(value){ return String(value || '').trim() !== '' && String(value).trim() !== '0'; }
 function fixtureValue(fixture,index){ return hasFixture(fixture) ? `<span class="fixture-check-row"><b>Стол ${index + 1}</b><strong>${fixture}</strong></span>` : ''; }
@@ -100,10 +100,10 @@ function syncCoordinateRows(){ document.querySelectorAll('.coordinate-editor-row
 function toolsMarkup(part){ return `<div class="tool-check-list">${toolList(part).map((tool,index)=>{const key=tool.position || String(index); const measured=workflowMeasuredTools.has(key); return `<button type="button" class="tool-check-row${measured?' measured':''}" data-tool-key="${key}"><strong>${tool.position}</strong><span>${tool.type}</span><b>${tool.detail}</b><small>${measured?'Нужно замерить':'Нажмите, чтобы выбрать для замера'}</small></button>`;}).join('')}</div>`; }
 function toolsSummaryMarkup(part){ return `<span class="tool-summary-list">${toolList(part).map(tool=>`<span><b>${tool.position}</b><em>${tool.type}</em><strong>${tool.detail}</strong></span>`).join('')}</span>`; }
 function measurementMarkup(part){ return `<label class="measurement-toggle"><input type="checkbox" id="measurementToggle"> Записать замер</label><div class="measurement-list hidden" id="measurementList">${toolList(part).map(tool=>`<div class="measurement-row"><strong>${tool.position}</strong><span>${tool.type} · ${tool.detail}</span><input placeholder="Длина"><input placeholder="Ширина"></div>`).join('')}</div>`; }
-function renderWorkflow(){ renderPartPhotoButtons(workflowPart); const machineId=workflowMachineId; const machine=machineById(machineId); document.querySelectorAll('.machine-choice-btn').forEach(button=>button.classList.toggle('active',button.dataset.machineId===machineId)); document.querySelectorAll('.mode-card').forEach(button=>button.classList.toggle('active',button.dataset.mode===workflowMode)); if(!machineId){ $('workflowMachineInfo').innerHTML='<span>Выберите станок, чтобы открыть карту детали</span>'; $('workflowBody').innerHTML='<div class="empty-state">Данные детали появятся после выбора станка.</div>'; return; } const part=activePart(workflowPart,machineId); $('workflowMachineInfo').innerHTML=`<strong>${machine?.name || 'Станок не выбран'}</strong><span>Станок ${machine?.number || '—'} · данные карты детали</span>`; if(workflowMode==='quick'){ $('workflowBody').innerHTML=`<div class="quick-summary"><div class="quick-row"><span class="step-number">1</span><div><small>ПРОГРАММА</small><strong>Название программы</strong></div><b>${part.program || machine?.program || '—'}</b></div><div class="quick-row"><span class="step-number">2</span><div><small>ПРИСПОСОБЛЕНИЕ</small><strong>Столы детали</strong></div><b class="fixture-stack">Стол 1 · ${part.table1Fixture || 'Пусто'}<br>Стол 2 · ${part.table2Fixture || 'Пусто'}</b></div><div class="quick-row"><span class="step-number">3</span><div><small>ИНСТРУМЕНТЫ И ЯЧЕЙКИ</small><strong>Проверить по списку</strong></div><b class="tool-stack">${toolsSummaryMarkup(part) || 'Список пока не заполнен'}</b></div><div class="coordinate-block"><div class="quick-row"><span class="step-number">4</span><div><small>НУЛЕВЫЕ КООРДИНАТЫ</small></div></div><div class="coordinate-table">${coordinateRows(part)}</div></div></div>`; } else renderSetterWorkflow(); }
+function renderWorkflow(){ renderPartPhotoButtons(workflowPart); if(workflowPart?.hasSides && !workflowVariant)return; const machineId=workflowMachineId; const machine=machineById(machineId); document.querySelectorAll('.machine-choice-btn').forEach(button=>button.classList.toggle('active',button.dataset.machineId===machineId)); document.querySelectorAll('.mode-card').forEach(button=>button.classList.toggle('active',button.dataset.mode===workflowMode)); if(!machineId){ $('workflowMachineInfo').innerHTML='<span>Выберите станок, чтобы открыть карту детали</span>'; $('workflowBody').innerHTML='<div class="empty-state">Данные детали появятся после выбора станка.</div>'; return; } const part=activePart(workflowPart,machineId); $('workflowMachineInfo').innerHTML=`<strong>${machine?.name || 'Станок не выбран'}</strong><span>Станок ${machine?.number || '—'} · данные карты детали</span>`; if(workflowMode==='quick'){ $('workflowBody').innerHTML=`<div class="quick-summary"><div class="quick-row"><span class="step-number">1</span><div><small>ПРОГРАММА</small><strong>Название программы</strong></div><b>${part.program || machine?.program || '—'}</b></div><div class="quick-row"><span class="step-number">2</span><div><small>ПРИСПОСОБЛЕНИЕ</small><strong>Столы детали</strong></div><b class="fixture-stack">Стол 1 · ${part.table1Fixture || 'Пусто'}<br>Стол 2 · ${part.table2Fixture || 'Пусто'}</b></div><div class="quick-row"><span class="step-number">3</span><div><small>ИНСТРУМЕНТЫ И ЯЧЕЙКИ</small><strong>Проверить по списку</strong></div><b class="tool-stack">${toolsSummaryMarkup(part) || 'Список пока не заполнен'}</b></div><div class="coordinate-block"><div class="quick-row"><span class="step-number">4</span><div><small>НУЛЕВЫЕ КООРДИНАТЫ</small></div></div><div class="coordinate-table">${coordinateRows(part)}</div></div></div>`; } else renderSetterWorkflow(); }
 function renderSetterWorkflow(){ const step=workflowSteps[workflowStep]; const part=activePart(workflowPart,workflowMachineId); const progress=Math.round((workflowStep/workflowSteps.length)*100); const value=workflowStep===1 ? toolsMarkup(part) : workflowStep===2 ? measurementMarkup(part) : workflowStep===3 ? step.value(part) : `<strong>${step.value(part)}</strong>`; const valueLabel=workflowStep===3?'':'<span>По карте детали</span>'; $('workflowBody').innerHTML=`<div class="checklist-progress"><div><small>ШАГ ${workflowStep+1} ИЗ ${workflowSteps.length}</small><strong>${progress}% готово</strong></div><div class="progress-line"><span style="width:${progress}%"></span></div></div><div class="check-step"><div class="large-step-number">0${workflowStep+1}</div><div><small>${step.label}</small><h3>${step.title}</h3><p>${step.text}</p><div class="check-value"><span class="value-label">${valueLabel}</span>${value}</div><label class="confirm-check"><input type="checkbox" id="stepConfirmed"> Я проверил этот пункт</label></div></div><div class="workflow-actions"><button class="secondary-btn" id="backStep" ${workflowStep===0?'disabled':''}>← Назад</button><button class="primary-btn" id="nextStep">${workflowStep===workflowSteps.length-1?'Завершить наладку':'Далее →'}</button></div>`; }
 function fillPartMachineConfig(part,machineId){ const config=activePart(part,machineId); $('partProgram').value=config.program || machineById(machineId)?.program || ''; $('partTable1Fixture').value=part.table1Fixture || ''; $('partTable2Fixture').value=part.table2Fixture || ''; $('toolRows').innerHTML=''; const tools=config.tools?.length ? config.tools : toolList(config); (tools.length ? tools : [{}]).forEach(addToolRow); $('coordinateRows').innerHTML=''; coordinateList(config).forEach((coordinate,index)=>{addCoordinateRow({...coordinate,coordinateIndex:index}); const row=$('coordinateRows').lastElementChild; row.classList.toggle('hidden',!hasFixture(index ? part.table2Fixture : part.table1Fixture));}); }
-function openModal(part){ $('modalBackdrop').classList.remove('hidden'); $('modalTitle').textContent = part ? 'Изменить деталь' : 'Новая деталь'; $('partId').value = part?.id || ''; $('partName').value = part?.name || ''; $('partCode').value = part?.code || ''; $('partHasSides').checked = part?.hasSides === true; $('partMachine').value = part?.machineId || data.machines[0]?.id || ''; fillPartMachineConfig(part || {},$('partMachine').value); document.querySelectorAll('#partForm input,#partForm select,#addToolBtn').forEach(el=>el.disabled=!canEditProduction()); }
+function openModal(part){ $('modalBackdrop').classList.remove('hidden'); $('modalTitle').textContent = part ? 'Изменить деталь' : 'Новая деталь'; $('partId').value = part?.id || ''; $('partName').value = part?.name || ''; $('partCode').value = part?.code || ''; $('partHasSides').checked = part?.hasSides === true; fillPartVariants(part); $('partMachine').value = part?.machineId || data.machines[0]?.id || ''; fillPartMachineConfig(part || {},$('partMachine').value); document.querySelectorAll('#partForm input,#partForm select,#addToolBtn').forEach(el=>el.disabled=!canEditProduction()); }
 function openMachineModal(machine){ $('machineModalBackdrop').classList.remove('hidden'); $('machineModalTitle').textContent=machine?'Изменить станок':'Новый станок'; $('machineId').value=machine?.id||''; $('machineName').value=machine?.name||''; $('machineNumber').value=machine?.number||''; }
 function closeModal(){ $('modalBackdrop').classList.add('hidden'); }
 function toast(message){ $('toast').textContent=message; $('toast').classList.add('show'); setTimeout(()=>$('toast').classList.remove('show'),2400); }
@@ -120,7 +120,7 @@ document.addEventListener('click',e=>{if(e.target.id==='quickDone'){toast('Пр�
 document.addEventListener('input',e=>{if(e.target.id==='partTable1Fixture' || e.target.id==='partTable2Fixture')syncCoordinateRows()}); document.addEventListener('change',e=>{if(e.target.id==='measurementToggle')$('measurementList').classList.toggle('hidden',!e.target.checked);if(e.target.id==='partMachine' && canEditProduction()){const part=data.parts.find(item=>item.id===$('partId').value);fillPartMachineConfig(part || {},e.target.value)}if(e.target.id==='partTable1Fixture' || e.target.id==='partTable2Fixture')syncCoordinateRows()});
 document.querySelector('.remove-part-machine').addEventListener('click',()=>{if(!canEditProduction())return; const part=data.parts.find(item=>item.id===$('partId').value); const machineId=$('partMachine').value; if(!part || !machineId)return; if(!confirm(`Убрать станок ${machineById(machineId)?.number || ''} из детали?`))return; part.excludedMachineIds=[...(part.excludedMachineIds || []).filter(id=>id!==machineId),machineId]; delete part.machineConfigs?.[machineId]; if(part.machineId===machineId){const next=machinesForPart(part)[0]; part.machineId=next?.id || ''; if(!next){part.program='';part.tools=[];part.tool='';part.coordinates=[];part.zero='';}} save();render();openModal(part);toast('Станок убран из детали');});
 $('addToolBtn').addEventListener('click',()=>addToolRow());
-$('partForm').addEventListener('submit',e=>{e.preventDefault(); const id=$('partId').value; const tools=[...document.querySelectorAll('.tool-row')].map(row=>({photoId:row.dataset.photoId||'',position:row.querySelector('.tool-position').value.trim(),type:row.querySelector('.tool-type').value,detail:formatToolDetail(row.querySelector('.tool-detail').value),magazineCell:row.querySelector('.tool-cell').value.trim()})); const coordinates=[...document.querySelectorAll('.coordinate-editor-row')].map(row=>({point:row.querySelector('.coordinate-point').value.trim(),system:row.querySelector('.coordinate-system').value,x:row.querySelector('.coordinate-x').value.trim(),y:row.querySelector('.coordinate-y').value.trim(),z:row.querySelector('.coordinate-z').value.trim(),b:row.querySelector('.coordinate-b').value.trim()})); const first=coordinates[0] || {}; const machineId=$('partMachine').value; const machineConfig={program:$('partProgram').value.trim(),tools,tool:tools.map(item=>`${item.position} - ${item.type} (${item.detail})`).join('\n'),coordinates,zero:`${first.system || 'G54'} · X${first.x || '0.000'} Y${first.y || '0.000'} Z${first.z || '0.000'}`,cell:tools.map(item=>item.magazineCell).filter(Boolean).join('–')}; const values={name:$('partName').value.trim(),code:$('partCode').value.trim(),hasSides:$('partHasSides').checked,table1Fixture:$('partTable1Fixture').value.trim(),table2Fixture:$('partTable2Fixture').value.trim(),excludedMachineIds:(data.parts.find(p=>p.id===id)?.excludedMachineIds || []).filter(existingId=>existingId!==machineId)}; if(id){const part=data.parts.find(p=>p.id===id);Object.assign(part,values);saveMachineConfig(part,machineId,machineConfig)}else data.parts.push({id:'p'+Date.now(),...values,machineId,machineConfigs:{[machineId]:machineConfig}}); save();closeModal();render();toast(id?'Данные карты станка обновлены':'Деталь добавлена');});
+$('partForm').addEventListener('submit',e=>{e.preventDefault(); const id=$('partId').value; const tools=[...document.querySelectorAll('.tool-row')].map(row=>({photoId:row.dataset.photoId||'',position:row.querySelector('.tool-position').value.trim(),type:row.querySelector('.tool-type').value,detail:formatToolDetail(row.querySelector('.tool-detail').value),magazineCell:row.querySelector('.tool-cell').value.trim()})); const coordinates=[...document.querySelectorAll('.coordinate-editor-row')].map(row=>({point:row.querySelector('.coordinate-point').value.trim(),system:row.querySelector('.coordinate-system').value,x:row.querySelector('.coordinate-x').value.trim(),y:row.querySelector('.coordinate-y').value.trim(),z:row.querySelector('.coordinate-z').value.trim(),b:row.querySelector('.coordinate-b').value.trim()})); const first=coordinates[0] || {}; const machineId=$('partMachine').value; const machineConfig={program:$('partProgram').value.trim(),tools,tool:tools.map(item=>`${item.position} - ${item.type} (${item.detail})`).join('\n'),coordinates,zero:`${first.system || 'G54'} · X${first.x || '0.000'} Y${first.y || '0.000'} Z${first.z || '0.000'}`,cell:tools.map(item=>item.magazineCell).filter(Boolean).join('–')}; const values={name:$('partName').value.trim(),code:$('partCode').value.trim(),hasSides:$('partHasSides').checked, variants:readPartVariants(),table1Fixture:$('partTable1Fixture').value.trim(),table2Fixture:$('partTable2Fixture').value.trim(),excludedMachineIds:(data.parts.find(p=>p.id===id)?.excludedMachineIds || []).filter(existingId=>existingId!==machineId)}; if(id){const part=data.parts.find(p=>p.id===id);Object.assign(part,values);saveMachineConfig(part,machineId,machineConfig)}else data.parts.push({id:'p'+Date.now(),...values,machineId,machineConfigs:{[machineId]:machineConfig}}); save();closeModal();render();toast(id?'Данные карты станка обновлены':'Деталь добавлена');});
 $('toolTypeForm').addEventListener('submit',e=>{e.preventDefault();if(!canEditProduction())return;const name=$('toolTypeName').value.trim();if(!name)return;if(toolTypes.some(type=>type.toLowerCase()===name.toLowerCase())){toast('Такой тип уже существует');return;}toolTypes=[...toolTypes,name];data.toolTypes=toolTypes;save();$('toolTypeForm').reset();renderToolTypes();toast('Тип инструмента добавлен');});
 $('resetData').remove();
 $('logoutBtn').addEventListener('click',()=>cloudAuth.signOut());
@@ -200,12 +200,50 @@ toolsMarkup=part=>`<div class="tool-check-list">${toolList(part).map((tool,index
 const partPhotoSides = {common: '', left: 'Левая', right: 'Правая'};
 const partPhotoTypes = {part: 'Фото детали', fixture: 'Фото приспособления'};
 
+const variantFields = {
+ left: {label: 'partLeftLabel', fixtureCode: 'partLeftFixtureCode'},
+ right: {label: 'partRightLabel', fixtureCode: 'partRightFixtureCode'},
+};
+let workflowVariant='';
+
+function showVariantFields(){
+ $('partVariantFields').classList.toggle('hidden',!$('partHasSides').checked);
+}
+
+function fillPartVariants(part){
+ for(const [side,fields] of Object.entries(variantFields)){
+  $(fields.label).value=part?.variants?.[side]?.label || '';
+  $(fields.fixtureCode).value=part?.variants?.[side]?.fixtureCode || '';
+ }
+ showVariantFields();
+}
+
+function readPartVariants(){
+ return Object.fromEntries(Object.entries(variantFields).map(([side,fields])=>[side,{
+  label:$(fields.label).value.trim(),
+  fixtureCode:$(fields.fixtureCode).value.trim(),
+ }]));
+}
+
+function variantLabel(part,side){
+ return part.variants?.[side]?.label || partPhotoSides[side];
+}
+
+$('partHasSides').addEventListener('change',showVariantFields);
+
 function renderPartPhotoButtons(part){
- const sides=part?.hasSides ? ['left','right'] : ['common'];
- $('workflowPartPhotos').innerHTML=part ? sides.map(side=>`<div class="part-photo-row" role="group" aria-label="${partPhotoSides[side] || 'Фотографии детали'}">
-  ${partPhotoSides[side] ? `<strong>${partPhotoSides[side]}</strong>` : ''}
+ const paired=part?.hasSides === true;
+ const side=paired ? workflowVariant : 'common';
+ $('workflowAfterVariant').classList.toggle('hidden',paired && !side);
+ const choices=paired ? `<div class="part-variant-picker" role="group" aria-label="Выберите вариант детали">
+  <strong>Выберите вариант детали</strong>
+  ${Object.keys(variantFields).map(key=>`<button type="button" class="secondary-btn part-variant-option" aria-pressed="${side===key}" data-part-variant="${key}">${escapeHtml(variantLabel(part,key))}</button>`).join('')}
+ </div>` : '';
+ const photos=part && side ? `<div class="part-photo-row" role="group" aria-label="Фотографии детали">
   ${Object.entries(partPhotoTypes).map(([type,label])=>`<button type="button" class="tool-photo-button" data-part-photo="${type}" data-photo-side="${side}">${label}</button>`).join('')}
- </div>`).join('') : '';
+ </div>` : '';
+ const fixture=paired && side ? `<div>Код приспособления <strong>${escapeHtml(part.variants?.[side]?.fixtureCode || 'Не задан')}</strong></div>` : '';
+ $('workflowPartPhotos').innerHTML=choices+photos+fixture;
 }
 
 let selectedPhoto=null;
@@ -245,10 +283,23 @@ async function openPhoto(photo){
 
 document.addEventListener('click',event=>{
  if(photoUploadBusy || !workflowPart)return;
+ const choice=event.target.closest('[data-part-variant]');
+ if(choice && workflowPart.hasSides){
+  const side=choice.dataset.partVariant;
+  if(side!==workflowVariant){
+   workflowVariant=side;
+   workflowMachineId='';
+   workflowStep=0;
+   workflowMeasuredTools=new Set();
+   renderWorkflow();
+   $('workflowPartPhotos').querySelector('[aria-pressed="true"]')?.focus();
+  }
+  return;
+ }
  const partButton=event.target.closest('[data-part-photo]');
  if(partButton){
   const {partPhoto:type,photoSide:side}=partButton.dataset;
-  const title=[partPhotoTypes[type],partPhotoSides[side]].filter(Boolean).join(' · ');
+  const title=[partPhotoTypes[type],variantLabel(workflowPart,side)].filter(Boolean).join(' · ');
   const key=`part-${workflowPart.id}-${side}-${type}`;
   openPhoto({title,key});
   return;
