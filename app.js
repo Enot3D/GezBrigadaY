@@ -245,7 +245,6 @@ toolsMarkup=part=>`<div class="tool-check-list">${toolList(part).map((tool,index
 const partPhotoSides = {common: '', left: 'Левая', right: 'Правая'};
 const partPhotoTypes = {
  part: 'Фото детали',
- fixture: 'Общее фото приспособления',
  'fixture-table-1': 'Приспособление · Стол 1',
  'fixture-table-2': 'Приспособление · Стол 2',
 };
@@ -295,11 +294,10 @@ function renderPartPhotoButtons(part){
   <div class="part-photo-row">
    <button type="button" class="tool-photo-button" data-part-photo="part" data-photo-side="${side}">Фото детали</button>
   </div>
-  <div class="part-photo-row" role="group" aria-label="Фото приспособления">
+  <div class="fixture-photo-grid" role="group" aria-label="Фото приспособления">
    <strong>Приспособление</strong>
    <button type="button" class="tool-photo-button" data-part-photo="fixture-table-1" data-photo-side="${side}">Стол 1 · Фото</button>
    <button type="button" class="tool-photo-button" data-part-photo="fixture-table-2" data-photo-side="${side}">Стол 2 · Фото</button>
-   <button type="button" class="tool-photo-button" data-part-photo="fixture" data-photo-side="${side}">Общее фото</button>
   </div>` : '';
  const fixture=paired && side ? `<div>Код приспособления <strong>${escapeHtml(part.variants?.[side]?.fixtureCode || 'Не задан')}</strong></div>` : '';
  $('workflowPartPhotos').innerHTML=choices+photos+fixture;
