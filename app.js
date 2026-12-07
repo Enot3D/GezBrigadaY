@@ -97,7 +97,14 @@ function fixtureValue(fixture,index){ return hasFixture(fixture) ? `<span class=
 function partForWorkflow(){
  const part=activePart(workflowPart,workflowMachineId);
  if(!part.hasSides)return part;
- return {...part,coordinates:part.variantCoordinates?.[workflowVariant] || [],showAllCoordinateRows:true};
+ const variant=part.variants?.[workflowVariant];
+ return {
+  ...part,
+  table1Fixture:escapeHtml(variant?.fixtureCode1 || ''),
+  table2Fixture:escapeHtml(variant?.fixtureCode2 || ''),
+  coordinates:part.variantCoordinates?.[workflowVariant] || [],
+  showAllCoordinateRows:true,
+ };
 }
 
 function coordinateRows(part){ return coordinateList(part).map((coordinate,index)=>({coordinate,index})).filter(item=>(part.showAllCoordinateRows || hasFixture(item.index ? part.table2Fixture : part.table1Fixture)) && (item.coordinate.point || item.coordinate.x || item.coordinate.y || item.coordinate.z || item.coordinate.b)).map(item=>`<article class="coordinate-card"><header><strong>${escapeHtml(item.coordinate.point || `P${String(item.index+13).padStart(3,'0')}`)}</strong></header><div><span><em>X</em>${escapeHtml(item.coordinate.x || (part.showAllCoordinateRows ? '—' : '0.000'))}</span><span><em>Y</em>${escapeHtml(item.coordinate.y || (part.showAllCoordinateRows ? '—' : '0.000'))}</span><span><em>Z</em>${escapeHtml(item.coordinate.z || (part.showAllCoordinateRows ? '—' : '0.000'))}</span><span><em>B</em>${escapeHtml(item.coordinate.b || (part.showAllCoordinateRows ? '—' : '0.000'))}</span></div></article>`).join('') || '<div class="empty-state">Точки не заданы</div>'; }
@@ -255,7 +262,9 @@ const variantFields = {
 let workflowVariant='';
 
 function showVariantFields(){
- $('partVariantFields').classList.toggle('hidden',!$('partHasSides').checked);
+ const paired=$('partHasSides').checked;
+ $('partVariantFields').classList.toggle('hidden',!paired);
+ $('partCommonFixtureFields').classList.toggle('hidden',paired);
 }
 
 function fillPartVariants(part){
