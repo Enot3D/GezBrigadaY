@@ -317,7 +317,7 @@ async function openPhoto(photo){
  $('photoModal').classList.remove('hidden');
  $('photoImage').removeAttribute('src');
  $('photoMessage').textContent=photo.key ? 'Загрузка фото…' : 'Фото пока не добавлено';
- $('photoUploadLabel').classList.toggle('hidden',!canEditProduction());
+ $('photoUploadActions').classList.toggle('hidden',!canEditProduction());
  if(!photo.key)return;
 
  const cached=await photoCacheGet(photo.key).catch(()=>null);
@@ -380,7 +380,12 @@ async function compressPhoto(file){
 // Save the photo first, then attach its ID to the latest server-side part
 // in a Firestore transaction. Never report success before both writes complete.
 let photoUploadBusy=false;
-$('photoUpload').addEventListener('change',async event=>{
+$('takePhoto').addEventListener('click',()=>$('photoCamera').click());
+$('choosePhoto').addEventListener('click',()=>$('photoUpload').click());
+$('photoCamera').addEventListener('change',uploadPhoto);
+$('photoUpload').addEventListener('change',uploadPhoto);
+
+async function uploadPhoto(event){
  const file=event.target.files[0];
  const photo=selectedPhoto;
  if(!file||!photo||photoUploadBusy)return;
@@ -390,7 +395,8 @@ $('photoUpload').addEventListener('change',async event=>{
  const position=tool?.position;
  if(tool && !position){toast('Не удалось определить деталь или инструмент');return;}
  photoUploadBusy=true;
- event.target.disabled=true;
+ $('takePhoto').disabled=true;
+ $('choosePhoto').disabled=true;
  $('photoMessage').textContent='Сохраняем фотографию…';
  try{
   const image=await compressPhoto(file);
@@ -461,8 +467,12 @@ $('photoUpload').addEventListener('change',async event=>{
   console.error('Photo upload failed',error);
   if(selectedPhoto===photo)$('photoMessage').textContent='Не удалось сохранить фото: '+(error.message||'ошибка сети');
   toast('Фото не сохранено: '+(error.message||'проверьте интернет'));
- }finally{photoUploadBusy=false;event.target.disabled=false;event.target.value='';}
-});
+ }finally{
+  photoUploadBusy=false;
+  $('takePhoto').disabled=false;
+  $('choosePhoto').disabled=false;
+ }
+}
 // Keep photo references when a setter edits the tool list.
 const originalAddToolRow=addToolRow;
 addToolRow=function(tool={}){originalAddToolRow(tool);$('toolRows').lastElementChild.dataset.photoId=tool.photoId||'';};
