@@ -114,3 +114,13 @@
   background:#f1f8e6;
   box-shadow:inset 0 0 0 1px var(--lime-dark);
 }
+
+#coordinateRows > [data-coordinate-variant]:not(.hidden){
+  display:grid;
+  grid-column:1/-1;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%, 16rem),1fr));
+  gap:8px;
+}
+#coordinateRows > [data-coordinate-variant] > strong{
+  grid-column:1/-1;
+}
