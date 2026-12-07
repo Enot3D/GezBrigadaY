@@ -76,3 +76,21 @@
 .tool-with-photo .tool-check-row>small{grid-column:2!important;grid-row:3!important;white-space:normal;overflow-wrap:anywhere;letter-spacing:normal;line-height:1.4}
 .tool-check-list>.tool-with-photo>.tool-photo-button{grid-column:2!important;grid-row:1!important;width:auto!important;max-width:112px;align-self:center!important;justify-self:end;padding:8px!important;font-size:11px!important;white-space:normal}
 @media(max-width:600px){.tool-check-list>.tool-with-photo{gap:6px!important}.tool-check-list>.tool-with-photo>.tool-photo-button{max-width:88px}.tool-check-list>.tool-with-photo>.tool-check-row{grid-template-columns:30px minmax(0,1fr)!important;padding:8px 5px;gap:5px}}
+
+.part-photo-list{
+  display:grid;
+  gap:8px;
+  padding:12px 0;
+}
+.part-photo-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+.part-photo-row strong{
+  flex:0 0 5rem;
+}
+.part-photo-row button{
+  align-self:auto;
+}
