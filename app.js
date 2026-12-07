@@ -165,7 +165,7 @@ document.addEventListener('click',e=>{if(e.target.id==='quickDone'){toast('Пр�
 document.addEventListener('input',e=>{if(e.target.id==='partTable1Fixture' || e.target.id==='partTable2Fixture')syncCoordinateRows()}); document.addEventListener('change',e=>{if(e.target.id==='measurementToggle')$('measurementList').classList.toggle('hidden',!e.target.checked);if(e.target.id==='partMachine' && canEditProduction()){const part=data.parts.find(item=>item.id===$('partId').value);fillPartMachineConfig(part || {},e.target.value)}if(e.target.id==='partTable1Fixture' || e.target.id==='partTable2Fixture')syncCoordinateRows()});
 document.querySelector('.remove-part-machine').addEventListener('click',()=>{if(!canEditProduction())return; const part=data.parts.find(item=>item.id===$('partId').value); const machineId=$('partMachine').value; if(!part || !machineId)return; if(!confirm(`Убрать станок ${machineById(machineId)?.number || ''} из детали?`))return; part.excludedMachineIds=[...(part.excludedMachineIds || []).filter(id=>id!==machineId),machineId]; delete part.machineConfigs?.[machineId]; if(part.machineId===machineId){const next=machinesForPart(part)[0]; part.machineId=next?.id || ''; if(!next){part.program='';part.tools=[];part.tool='';part.coordinates=[];part.zero='';}} save();render();openModal(part);toast('Станок убран из детали');});
 $('addToolBtn').addEventListener('click',()=>addToolRow());
-$('partForm').addEventListener('submit',e=>{e.preventDefault(); const id=$('partId').value; const tools=[...document.querySelectorAll('.tool-row')].map(row=>({photoId:row.dataset.photoId||'',position:row.querySelector('.tool-position').value.trim(),type:row.querySelector('.tool-type').value,detail:formatToolDetail(row.querySelector('.tool-detail').value),magazineCell:row.querySelector('.tool-cell').value.trim()})); const coordinates=readCoordinates('common'); const first=coordinates[0] || {}; const machineId=$('partMachine').value; const machineConfig={variantCoordinates:{left:readCoordinates('left'),right:readCoordinates('right')},program:$('partProgram').value.trim(),tools,tool:tools.map(item=>`${item.position} - ${item.type} (${item.detail})`).join('\n'),coordinates,zero:`${first.system || 'G54'} · X${first.x || '0.000'} Y${first.y || '0.000'} Z${first.z || '0.000'}`,cell:tools.map(item=>item.magazineCell).filter(Boolean).join('–')}; const values={name:$('partName').value.trim(),code:$('partCode').value.trim(),hasSides:$('partHasSides').checked, variants:readPartVariants(),table1Fixture:$('partTable1Fixture').value.trim(),table2Fixture:$('partTable2Fixture').value.trim(),excludedMachineIds:(data.parts.find(p=>p.id===id)?.excludedMachineIds || []).filter(existingId=>existingId!==machineId)}; if(id){const part=data.parts.find(p=>p.id===id);Object.assign(part,values);saveMachineConfig(part,machineId,machineConfig)}else data.parts.push({id:'p'+Date.now(),...values,machineId,machineConfigs:{[machineId]:machineConfig}}); save();closeModal();render();toast(id?'Данные карты станка обновлены':'Деталь добавлена');});
+$('partForm').addEventListener('submit',e=>{e.preventDefault(); const id=$('partId').value; const tools=[...document.querySelectorAll('.tool-row')].map(row=>({photoId:row.dataset.photoId||'',position:row.querySelector('.tool-position').value.trim(),type:row.querySelector('.tool-type').value,detail:formatToolDetail(row.querySelector('.tool-detail').value),magazineCell:row.querySelector('.tool-cell').value.trim()})); const coordinates=readCoordinates('common'); const first=coordinates[0] || {}; const machineId=$('partMachine').value; const machineConfig={variantCoordinates:{left:readCoordinates('left'),right:readCoordinates('right')},program:$('partProgram').value.trim(),tools,tool:tools.map(item=>`${item.position} - ${item.type} (${item.detail})`).join('\n'),coordinates,zero:`${first.system || 'G54'} · X${first.x || '0.000'} Y${first.y || '0.000'} Z${first.z || '0.000'}`,cell:tools.map(item=>item.magazineCell).filter(Boolean).join('–')}; const values={name:$('partName').value.trim(),code:$('partCode').value.trim(),hasSides:$('partHasSides').checked, variants:readPartVariants(data.parts.find(part=>part.id===id)),table1Fixture:$('partTable1Fixture').value.trim(),table2Fixture:$('partTable2Fixture').value.trim(),excludedMachineIds:(data.parts.find(p=>p.id===id)?.excludedMachineIds || []).filter(existingId=>existingId!==machineId)}; if(id){const part=data.parts.find(p=>p.id===id);Object.assign(part,values);saveMachineConfig(part,machineId,machineConfig)}else data.parts.push({id:'p'+Date.now(),...values,machineId,machineConfigs:{[machineId]:machineConfig}}); save();closeModal();render();toast(id?'Данные карты станка обновлены':'Деталь добавлена');});
 $('toolTypeForm').addEventListener('submit',e=>{e.preventDefault();if(!canEditProduction())return;const name=$('toolTypeName').value.trim();if(!name)return;if(toolTypes.some(type=>type.toLowerCase()===name.toLowerCase())){toast('Такой тип уже существует');return;}toolTypes=[...toolTypes,name];data.toolTypes=toolTypes;save();$('toolTypeForm').reset();renderToolTypes();toast('Тип инструмента добавлен');});
 $('resetData').remove();
 $('logoutBtn').addEventListener('click',()=>cloudAuth.signOut());
@@ -249,8 +249,8 @@ const partPhotoTypes = {
  'fixture-table-2': 'Приспособление · Стол 2',
 };
 const variantFields = {
- left: {label: 'partLeftLabel', fixtureCode: 'partLeftFixtureCode'},
- right: {label: 'partRightLabel', fixtureCode: 'partRightFixtureCode'},
+ left: {label: 'partLeftLabel', table1: 'partLeftFixtureCode1', table2: 'partLeftFixtureCode2', legacy: 'partLeftLegacyFixtureCode'},
+ right: {label: 'partRightLabel', table1: 'partRightFixtureCode1', table2: 'partRightFixtureCode2', legacy: 'partRightLegacyFixtureCode'},
 };
 let workflowVariant='';
 
@@ -261,15 +261,22 @@ function showVariantFields(){
 function fillPartVariants(part){
  for(const [side,fields] of Object.entries(variantFields)){
   $(fields.label).value=part?.variants?.[side]?.label || '';
-  $(fields.fixtureCode).value=part?.variants?.[side]?.fixtureCode || '';
+  const variant=part?.variants?.[side];
+  $(fields.table1).value=variant?.fixtureCode1 || '';
+  $(fields.table2).value=variant?.fixtureCode2 || '';
+  const legacy=variant?.fixtureCode || '';
+  $(fields.legacy).textContent=legacy ? `Прежний код без указания стола: ${legacy}` : '';
+  $(fields.legacy).classList.toggle('hidden',!legacy || Boolean(variant?.fixtureCode1 && variant?.fixtureCode2));
  }
  showVariantFields();
 }
 
-function readPartVariants(){
+function readPartVariants(part){
  return Object.fromEntries(Object.entries(variantFields).map(([side,fields])=>[side,{
   label:$(fields.label).value.trim(),
-  fixtureCode:$(fields.fixtureCode).value.trim(),
+  ...part?.variants?.[side],
+  fixtureCode1:$(fields.table1).value.trim(),
+  fixtureCode2:$(fields.table2).value.trim(),
  }]));
 }
 
@@ -299,7 +306,12 @@ function renderPartPhotoButtons(part){
    <button type="button" class="tool-photo-button" data-part-photo="fixture-table-1" data-photo-side="${side}">Стол 1 · Фото</button>
    <button type="button" class="tool-photo-button" data-part-photo="fixture-table-2" data-photo-side="${side}">Стол 2 · Фото</button>
   </div>` : '';
- const fixture=paired && side ? `<div>Код приспособления <strong>${escapeHtml(part.variants?.[side]?.fixtureCode || 'Не задан')}</strong></div>` : '';
+ const variant=paired && side ? part.variants?.[side] : null;
+ const fixture=paired && side ? `<div>
+  <div>Стол 1 · Код приспособления <strong>${escapeHtml(variant?.fixtureCode1 || 'Не задан')}</strong></div>
+  <div>Стол 2 · Код приспособления <strong>${escapeHtml(variant?.fixtureCode2 || 'Не задан')}</strong></div>
+  ${variant?.fixtureCode && !(variant.fixtureCode1 && variant.fixtureCode2) ? `<p class="field-note">Прежний код без указания стола: ${escapeHtml(variant.fixtureCode)}</p>` : ''}
+ </div>` : '';
  $('workflowPartPhotos').innerHTML=choices+photos+fixture;
 }
 
