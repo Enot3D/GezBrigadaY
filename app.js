@@ -252,6 +252,7 @@ toolsMarkup=part=>`<div class="tool-check-list">${toolList(part).map((tool,index
 const partPhotoSides = {common: '', left: 'Левая', right: 'Правая'};
 const partPhotoTypes = {
  part: 'Фото детали',
+ drawing: 'Чертёж',
  'fixture-table-1': 'Приспособление · Стол 1',
  'fixture-table-2': 'Приспособление · Стол 2',
 };
@@ -299,6 +300,34 @@ $('partHasSides').addEventListener('change',()=>{
 });
 for(const fields of Object.values(variantFields))$(fields.label).addEventListener('input',syncCoordinateEditor);
 
+const partMediaStatus=new Map();
+function partMediaKey(partId,side,type){return `part-${partId}-${side}-${type}`;}
+function partMediaButton(type,side,label,partId){
+ const key=partMediaKey(partId,side,type);
+ const status=partMediaStatus.get(key);
+ return `<button type="button" class="tool-photo-button part-media-button ${status===false?'media-missing':status===true?'media-present':'media-checking'}" data-part-photo="${type}" data-photo-side="${side}" data-media-key="${key}" aria-label="${label}: ${status===false?'не добавлено':status===true?'добавлено':'проверяется'}">${label}${status===false?' · Нет':status===true?' ✓':''}</button>`;
+}
+async function checkPartMediaButtons(){
+ const buttons=[...document.querySelectorAll('#workflowPartPhotos [data-media-key]')];
+ await Promise.all(buttons.map(async button=>{
+  const key=button.dataset.mediaKey;
+  if(!partMediaStatus.has(key)){
+   try{
+    const snapshot=await cloudDb.collection('appData').doc('photo-'+key).get();
+    partMediaStatus.set(key,snapshot.exists&&Boolean(snapshot.data()?.image));
+   }catch{return;}
+  }
+  if(!button.isConnected||button.dataset.mediaKey!==key)return;
+  const exists=partMediaStatus.get(key);
+  button.classList.toggle('media-missing',!exists);
+  button.classList.toggle('media-present',exists);
+  button.classList.remove('media-checking');
+  const label=button.dataset.mediaLabel||button.textContent.replace(/ · Нет$| ✓$/,'');
+  button.dataset.mediaLabel=label;
+  button.textContent=label+(exists?' ✓':' · Нет');
+  button.setAttribute('aria-label',label+': '+(exists?'добавлено':'не добавлено'));
+ }));
+}
 function renderPartPhotoButtons(part){
  const paired=part?.hasSides === true;
  const side=paired ? workflowVariant : 'common';
@@ -308,12 +337,13 @@ function renderPartPhotoButtons(part){
  </div>` : '';
  const photos=part && side ? `
   <div class="part-photo-row">
-   <button type="button" class="tool-photo-button" data-part-photo="part" data-photo-side="${side}">Фото детали</button>
+   ${partMediaButton("part",side,"Фото детали",part.id)}
+   ${partMediaButton("drawing",side,"Чертёж",part.id)}
   </div>
   <div class="fixture-photo-grid" role="group" aria-label="Фото приспособления">
    <strong>Приспособление</strong>
-   <button type="button" class="tool-photo-button" data-part-photo="fixture-table-1" data-photo-side="${side}">Стол 1 · Фото</button>
-   <button type="button" class="tool-photo-button" data-part-photo="fixture-table-2" data-photo-side="${side}">Стол 2 · Фото</button>
+   ${partMediaButton("fixture-table-1",side,"Стол 1 · Фото",part.id)}
+   ${partMediaButton("fixture-table-2",side,"Стол 2 · Фото",part.id)}
   </div>` : '';
  const variant=paired && side ? part.variants?.[side] : null;
  const fixture=paired && side ? `<div>
@@ -322,6 +352,7 @@ function renderPartPhotoButtons(part){
   ${variant?.fixtureCode && !(variant.fixtureCode1 && variant.fixtureCode2) ? `<p class="field-note">Прежний код без указания стола: ${escapeHtml(variant.fixtureCode)}</p>` : ''}
  </div>` : '';
  $('workflowPartPhotos').innerHTML=choices+photos+fixture;
+ if(part&&side)checkPartMediaButtons();
 }
 
 let selectedPhoto=null;
@@ -426,7 +457,9 @@ async function uploadPhoto(event){
   const photoRef=cloudDb.collection('appData').doc('photo-'+key);
   await photoRef.set({image,updatedBy:cloudUser.email,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
   if(!tool){
+   partMediaStatus.set(key,true);
    if(selectedPhoto===photo)showPhoto(image);
+   if(workflowPart)renderPartPhotoButtons(workflowPart);
    await photoCachePut(key,image).catch(()=>{});
    toast('Фото сохранено в общей базе');
    return;
