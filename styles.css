@@ -148,5 +148,5 @@
 /* Part photos and drawings: red means the media is missing. */
 .part-photo-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .part-media-button.media-missing{background:#fff0ee!important;border:1px solid #d45d57!important;color:#a52e2a!important}
-.part-media-button.media-present{border-color:#6b9b66}
+.part-media-button.media-present{background:#e5f5df!important;border:1px solid #65a65b!important;color:#235d29!important}
 .part-media-button.media-checking{opacity:.75}
