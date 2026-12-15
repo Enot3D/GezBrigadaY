@@ -305,7 +305,7 @@ function partMediaKey(partId,side,type){return `part-${partId}-${side}-${type}`;
 function partMediaButton(type,side,label,partId){
  const key=partMediaKey(partId,side,type);
  const status=partMediaStatus.get(key);
- return `<button type="button" class="tool-photo-button part-media-button ${status===false?'media-missing':status===true?'media-present':'media-checking'}" data-part-photo="${type}" data-photo-side="${side}" data-media-key="${key}" aria-label="${label}: ${status===false?'не добавлено':status===true?'добавлено':'проверяется'}">${label}${status===false?' · Нет':status===true?' ✓':''}</button>`;
+ return `<button type="button" class="tool-photo-button part-media-button ${status===false?'media-missing':status===true?'media-present':'media-checking'}" data-part-photo="${type}" data-photo-side="${side}" data-media-key="${key}" aria-label="${label}: ${status===false?'не добавлено':status===true?'добавлено':'проверяется'}">${label}</button>`;
 }
 async function checkPartMediaButtons(){
  const buttons=[...document.querySelectorAll('#workflowPartPhotos [data-media-key]')];
@@ -322,9 +322,9 @@ async function checkPartMediaButtons(){
   button.classList.toggle('media-missing',!exists);
   button.classList.toggle('media-present',exists);
   button.classList.remove('media-checking');
-  const label=button.dataset.mediaLabel||button.textContent.replace(/ · Нет$| ✓$/,'');
+  const label=button.dataset.mediaLabel||button.textContent;
   button.dataset.mediaLabel=label;
-  button.textContent=label+(exists?' ✓':' · Нет');
+  button.textContent=label;
   button.setAttribute('aria-label',label+': '+(exists?'добавлено':'не добавлено'));
  }));
 }
