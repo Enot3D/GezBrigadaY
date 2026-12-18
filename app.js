@@ -82,7 +82,7 @@ function render(){
   renderDefects();
   document.querySelectorAll('.admin-only').forEach(element=>element.classList.toggle('hidden',!canEditProduction())); if($('databaseBackupPanel'))$('databaseBackupPanel').classList.toggle('hidden',!isDatabaseBackupAdmin()); $('userManagement').classList.toggle('hidden',!canManageUsers()); renderUsers(); renderToolTypes();
 }
-function partCard(part){ return `<article class="part-card part-tile" data-open-part="${part.id}"><h3>${part.name}</h3><span class="part-code">${part.code}</span><span class="open-hint">Выбрать станок →</span>${!canEditProduction() ? '' : `<div class="card-actions"><button class="icon-btn edit-btn" data-id="${part.id}">Изменить</button><button class="icon-btn delete-btn" data-id="${part.id}">Удалить</button></div>`}</article>`; }
+function partCard(part){ return `<article class="part-card part-tile" data-open-part="${part.id}"><h3>${part.name} ${part.isNew?'<span style="background:#187b50;color:white;border-radius:6px;padding:3px 7px;font-size:11px;vertical-align:middle">НОВОЕ</span>':''}</h3><span class="part-code">${part.code||'Без кода'}</span><span class="open-hint">Выбрать станок →</span>${!canEditProduction() ? '' : `<div class="card-actions"><button class="icon-btn edit-btn" data-id="${part.id}">Изменить</button><button class="icon-btn delete-btn" data-id="${part.id}">Удалить</button></div>`}</article>`; }
 let workflowPart; let workflowMode = 'quick'; let workflowStep = 0; let workflowMachineId = ''; let workflowMeasuredTools = new Set();
 const workflowSteps = [
   { title: 'Проверка приспособления', label: 'ПРИСПОСОБЛЕНИЕ', text: 'Проверьте номер приспособления, его установку и соответствие рабочему столу станка.', value: part => [part.table1Fixture,part.table2Fixture].map((fixture,index)=>fixtureValue(fixture,index)).filter(Boolean).join('') || '<span class="fixture-check-row"><strong>Приспособления не заданы</strong></span>' },
@@ -90,7 +90,7 @@ const workflowSteps = [
   { title: 'Замер инструмента', label: 'ИЗМЕРЕНИЕ', text: 'Выполните замер инструмента на станке и внесите полученные значения в таблицу коррекций.', value: part => `T${part.cell?.match(/\d+/)?.[0] || '04'} · длина 86.420 · радиус 6.000` },
   { title: 'Проверка нулевых координат', label: 'НУЛЬ ДЕТАЛИ', text: 'Проверьте привязку детали и убедитесь, что рабочий ноль соответствует карте запуска.', value: part => `<div class="coordinate-table setter-coordinate-grid">${coordinateRows(part)}</div>` }
 ];
-function openWorkflow(part){ workflowVariant=''; workflowPart=part; workflowMode='quick'; workflowStep=0; workflowMachineId=''; workflowMeasuredTools=new Set(); $('workflowBackdrop').classList.remove('hidden'); $('workflowTitle').textContent=part.name; $('workflowCode').textContent=part.code; const machines=machinesForPart(part); $('workflowMachines').innerHTML=machines.length ? machines.map(machine=>`<button type="button" class="machine-choice-btn" data-machine-id="${machine.id}"><strong>${machine.number}</strong><span>${machine.name}</span></button>`).join('') : '<div class="empty-state">Для этой детали пока нет станков с заполненной программой.</div>'; renderWorkflow(); }
+function openWorkflow(part){ if(part?.isNew && cloudReady && navigator.onLine){part.isNew=false; cloudDb.runTransaction(async tx=>{const snap=await tx.get(cloudDataRef);if(!snap.exists)return;const parts=snap.data().parts||[];const index=parts.findIndex(p=>p.id===part.id);if(index>=0&&parts[index].isNew){parts[index]={...parts[index],isNew:false};tx.update(cloudDataRef,{parts,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});}}).then(()=>render()).catch(()=>{part.isNew=true;render();toast('Не удалось снять отметку «НОВОЕ»');});render();} workflowVariant=''; workflowPart=part; workflowMode='quick'; workflowStep=0; workflowMachineId=''; workflowMeasuredTools=new Set(); $('workflowBackdrop').classList.remove('hidden'); $('workflowTitle').textContent=part.name; $('workflowCode').textContent=part.code; const machines=machinesForPart(part); $('workflowMachines').innerHTML=machines.length ? machines.map(machine=>`<button type="button" class="machine-choice-btn" data-machine-id="${machine.id}"><strong>${machine.number}</strong><span>${machine.name}</span></button>`).join('') : '<div class="empty-state">Для этой детали пока нет станков с заполненной программой.</div>'; renderWorkflow(); }
 function coordinateList(part){ if(Array.isArray(part.coordinates)) return part.coordinates.slice(0,2); return blankCoordinates.map(coordinate=>({...coordinate})); }
 function hasFixture(value){ return String(value || '').trim() !== '' && String(value).trim() !== '0'; }
 function fixtureValue(fixture,index){ return hasFixture(fixture) ? `<span class="fixture-check-row"><b>Стол ${index + 1}</b><strong>${fixture}</strong></span>` : ''; }
@@ -556,6 +556,57 @@ function taskAuthorName(task){
 function canEditProduction(){return ['setter','foreman'].includes(role);}
 function canManageUsers(){return cloudUser?.email?.toLowerCase()===adminEmail||role==='foreman';}
 
+function importCodeKey(value){return String(value||'').toUpperCase().replace(/[^A-ZА-ЯЁ0-9]/g,'');}
+function importNameKey(value){return String(value||'').trim().toLocaleLowerCase('ru').replace(/\\s+/g,' ');}
+function importTool(raw){
+ const position=String(raw.tool_number||'').replace(/\\D/g,'');
+ const type=String(raw.type||'Другой инструмент').trim();
+ const detail=[raw.thread,raw.diameter_mm!=null?'Ø'+raw.diameter_mm:null,raw.note].filter(Boolean).join(' · ')||type;
+ return {position,magazineCell:'T'+position,type:type.charAt(0).toUpperCase()+type.slice(1),detail,photoId:null};
+}
+async function importNewPartsFile(file){
+ if(!isDatabaseBackupAdmin()||!cloudReady||!navigator.onLine)throw new Error('Импорт доступен администратору при подключении к сети.');
+ const source=JSON.parse(await file.text());
+ if(!Array.isArray(source.parts)||!source.parts.length||source.parts.length>100||source.parts.some(p=>!Array.isArray(p.tools)||!Array.isArray(p.nicknames)))throw new Error('Неверный формат JSON для импорта.');
+ const snapshot=await cloudDataRef.get({source:'server'});if(!snapshot.exists)throw new Error('База не найдена.');
+ const production=snapshot.data(), machines=production.machines||[],existing=production.parts||[];
+ const groups=new Map();
+ for(const entry of source.parts){
+  const code=String(entry.code||'').trim(),name=String(entry.nicknames.find(Boolean)||code||'Без названия').trim();
+  const key=code?'code:'+importCodeKey(code):'name:'+importNameKey(name);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push({...entry,_name:name,_code:code});
+ }
+ const additions=[];const skipped=[];const stamp=Date.now();
+ for(const [key,entries] of groups){
+  const first=entries[0], code=first._code,name=first._name;
+  if(existing.some(p=>code&&importCodeKey(p.code)===importCodeKey(code)||!code&&importNameKey(p.name)===importNameKey(name))){skipped.push(name);continue;}
+  const configs={};let mainMachineId='';
+  for(const entry of entries){
+   const number=Number(entry.machine);
+   const machine=Number.isInteger(number)&&number>0?machines.find(m=>Number(String(m.number).replace(/\\D/g,''))===number):null;
+   if(machine){
+    const tools=entry.tools.map(importTool);
+    const tool=tools.map(t=>t.position+' - '+t.type+' ('+t.detail+')').join('\\n');
+    configs[machine.id]={tools,tool,cell:tools.map(t=>t.magazineCell).join('–'),program:entry._code,table1Fixture:'',table2Fixture:'',zero:'G54 · X0.000 Y0.000 Z0.000',coordinates:blankCoordinates.map(c=>({...c}))};
+    if(!mainMachineId)mainMachineId=machine.id;
+   }
+  }
+  const base=mainMachineId?configs[mainMachineId]:null;
+  additions.push({id:'import-'+stamp+'-'+additions.length,name,code,machineId:mainMachineId,machineConfigs:configs,tools:base?.tools||first.tools.map(importTool),tool:base?.tool||'',cell:base?.cell||'',program:base?.program||'',table1Fixture:'',table2Fixture:'',excludedMachineIds:[],isNew:true,importedAt:new Date().toISOString(),importSource:'tooling-json'});
+ }
+ if(!additions.length)throw new Error('Новых деталей не найдено. Все записи уже присутствуют в базе.');
+ const ok=confirm('Добавить '+additions.length+' новых деталей? Пропущено совпадений: '+skipped.length+'. Существующие детали не изменятся.');if(!ok)return;
+ const backup=await readDatabaseBackup();saveBackupFile(backup);
+ await cloudDb.runTransaction(async tx=>{
+  const snap=await tx.get(cloudDataRef);if(!snap.exists)throw new Error('База не найдена.');
+  const current=snap.data().parts||[];
+  const toAdd=additions.filter(p=>!current.some(old=>p.code&&importCodeKey(old.code)===importCodeKey(p.code)||!p.code&&importNameKey(old.name)===importNameKey(p.name)));
+  if(!toAdd.length)throw new Error('Все детали уже импортированы.');
+  tx.update(cloudDataRef,{parts:[...current,...toAdd],updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+ });
+ toast('Импорт выполнен. Новые детали помечены «НОВОЕ».');
+}
 function isDatabaseBackupAdmin(){return Boolean(cloudUser?.email)&&cloudUser.email.toLowerCase()===adminEmail.toLowerCase();}
 function setBackupBusy(busy){for(const id of ['downloadDatabaseBackup','restoreDatabaseBackup']){const el=$(id);if(el)el.disabled=busy;}}
 async function readDatabaseBackup(){
@@ -618,3 +669,6 @@ function updatePageHeading(){
 }
 document.querySelectorAll('.nav-item').forEach(button=>button.addEventListener('click',updatePageHeading));
 updatePageHeading();
+
+$('importNewPartsButton')?.addEventListener('click',()=>{if(isDatabaseBackupAdmin())$('importNewPartsFile').click();});
+$('importNewPartsFile')?.addEventListener('change',async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{await importNewPartsFile(file);}catch(error){alert('Импорт не выполнен: '+error.message);}});
