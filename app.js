@@ -80,7 +80,7 @@ function render(){
   $('partMachine').innerHTML = machines.map(m => `<option value="${m.id}">${m.number} · ${m.name}</option>`).join(''); $('machineList').innerHTML = machines.map(m => `<article class="machine-row"><div><h3>${m.name}</h3><p>Станок ${m.number}</p></div>${canEditProduction() ? `<div class="card-actions"><button class="icon-btn edit-machine-btn" data-id="${m.id}">Изменить</button><button class="icon-btn delete-machine-btn" data-id="${m.id}">Удалить</button></div>` : ''}</article>`).join('');
   updatePageHeading();
   renderDefects();
-  document.querySelectorAll('.admin-only').forEach(element=>element.classList.toggle('hidden',!canEditProduction())); $('userManagement').classList.toggle('hidden',!canManageUsers()); renderUsers(); renderToolTypes();
+  document.querySelectorAll('.admin-only').forEach(element=>element.classList.toggle('hidden',!canEditProduction())); if($('databaseBackupPanel'))$('databaseBackupPanel').classList.toggle('hidden',!isDatabaseBackupAdmin()); $('userManagement').classList.toggle('hidden',!canManageUsers()); renderUsers(); renderToolTypes();
 }
 function partCard(part){ return `<article class="part-card part-tile" data-open-part="${part.id}"><h3>${part.name}</h3><span class="part-code">${part.code}</span><span class="open-hint">Выбрать станок →</span>${!canEditProduction() ? '' : `<div class="card-actions"><button class="icon-btn edit-btn" data-id="${part.id}">Изменить</button><button class="icon-btn delete-btn" data-id="${part.id}">Удалить</button></div>`}</article>`; }
 let workflowPart; let workflowMode = 'quick'; let workflowStep = 0; let workflowMachineId = ''; let workflowMeasuredTools = new Set();
@@ -555,6 +555,58 @@ function taskAuthorName(task){
 
 function canEditProduction(){return ['setter','foreman'].includes(role);}
 function canManageUsers(){return cloudUser?.email?.toLowerCase()===adminEmail||role==='foreman';}
+
+function isDatabaseBackupAdmin(){return Boolean(cloudUser?.email)&&cloudUser.email.toLowerCase()===adminEmail.toLowerCase();}
+function setBackupBusy(busy){for(const id of ['downloadDatabaseBackup','restoreDatabaseBackup']){const el=$(id);if(el)el.disabled=busy;}}
+async function readDatabaseBackup(){
+ if(!isDatabaseBackupAdmin())throw new Error('Резервное копирование доступно только администратору.');
+ if(!navigator.onLine)throw new Error('Нужно подключение к интернету.');
+ const production=await cloudDataRef.get({source:'server'});
+ if(!production.exists)throw new Error('Рабочая база не найдена.');
+ const photos=await cloudDb.collection('appData').orderBy(firebase.firestore.FieldPath.documentId()).startAt('photo-').endAt('photo-\\uf8ff'.replace('\\uf8ff','\uf8ff')).get({source:'server'});
+ const tasks=await extraRef.get({source:'server'});
+ return {format:'gezbrigaday-backup',version:1,createdAt:new Date().toISOString(),projectId:firebaseConfig.projectId,production:production.data(),photos:photos.docs.map(doc=>({id:doc.id,data:doc.data()})),tasks:tasks.exists?tasks.data():null};
+}
+function saveBackupFile(backup){
+ const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob);const link=document.createElement('a');
+ link.href=url;link.download='brigada-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+ document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+$('downloadDatabaseBackup')?.addEventListener('click',async()=>{
+ setBackupBusy(true);
+ try{const backup=await readDatabaseBackup();saveBackupFile(backup);toast('Резервная копия скачана. Сохраните файл в надёжном месте.');}
+ catch(error){alert('Не удалось создать копию: '+(error.message||error));}
+ finally{setBackupBusy(false);}
+});
+$('restoreDatabaseBackup')?.addEventListener('click',()=>{if(isDatabaseBackupAdmin())$('databaseBackupFile')?.click();});
+$('databaseBackupFile')?.addEventListener('change',async event=>{
+ const input=event.target;const file=input.files?.[0];input.value='';if(!file||!isDatabaseBackupAdmin())return;
+ setBackupBusy(true);
+ try{
+  const backup=JSON.parse(await file.text());
+  if(backup.format!=='gezbrigaday-backup'||backup.version!==1||backup.projectId!==firebaseConfig.projectId||
+    !backup.production||!Array.isArray(backup.production.parts)||!Array.isArray(backup.production.machines)||
+    !Array.isArray(backup.production.toolTypes)||!Array.isArray(backup.production.defectRecords)||
+    !Array.isArray(backup.photos)||backup.photos.some(p=>!/^photo-[A-Za-z0-9_-]+$/.test(p.id)||!p.data||typeof p.data!=='object'))
+    throw new Error('Неверный формат резервной копии.');
+  const confirmation=prompt('ВНИМАНИЕ: восстановление заменит текущие детали, станки и инструменты. Фотографии из копии будут восстановлены. Введите ВОССТАНОВИТЬ для продолжения:');
+  if(confirmation!=='ВОССТАНОВИТЬ')return;
+  // Save the current server state locally before changing anything.
+  const safety=await readDatabaseBackup();saveBackupFile(safety);
+  // Restore photo documents first so references in the restored production data resolve.
+  for(let i=0;i<backup.photos.length;i+=350){
+   const batch=cloudDb.batch();
+   backup.photos.slice(i,i+350).forEach(p=>batch.set(cloudDb.collection('appData').doc(p.id),p.data));
+   await batch.commit();
+  }
+  await cloudDataRef.set(backup.production);
+  if(backup.tasks)await extraRef.set(backup.tasks);
+  alert('База восстановлена. Перед восстановлением скачана дополнительная копия прежнего состояния.');
+ }catch(error){alert('Восстановление не завершено: '+(error.message||error));}
+ finally{setBackupBusy(false);}
+});
+
 
 function updatePageHeading(){
  const view=document.querySelector('.nav-item.active')?.dataset.view||'parts';
