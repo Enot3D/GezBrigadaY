@@ -474,12 +474,12 @@ async function uploadPhoto(event){
    if(index<0)throw new Error('Деталь удалена или недоступна');
    const part=parts[index];
    const configs={...(part.machineConfigs||{})};
-   const config=configs[machineId]|| (part.machineId===machineId ? {
+   const config=machineId==='unassigned' && !part.machineId ? {program:part.program||'',tools:part.tools||[],tool:part.tool||'',cell:part.cell||'',table1Fixture:part.table1Fixture||'',table2Fixture:part.table2Fixture||'',zero:part.zero||'',coordinates:part.coordinates||[]} : configs[machineId]|| (part.machineId===machineId ? {
     program:part.program||'',tools:part.tools||[],tool:part.tool||'',cell:part.cell||'',
     table1Fixture:part.table1Fixture||'',table2Fixture:part.table2Fixture||'',
     zero:part.zero||'',coordinates:part.coordinates||[]
    } : null);
-   if(!config)throw new Error('Настройки станка изменились. Откройте деталь заново');
+   if(!config)throw new Error('Для добавления фото инструмента выберите станок в карточке детали. Если станок неизвестен, выберите «Станок не указан».');
    const tools=Array.isArray(config.tools)?config.tools:[];
    const toolIndex=tools.findIndex(tool=>normalizeToolPosition(tool.position||tool.magazineCell)===position);
    if(toolIndex<0)throw new Error('Инструмент изменён или удалён. Откройте деталь заново');
@@ -489,7 +489,7 @@ async function uploadPhoto(event){
    for(const [id,machineConfig] of Object.entries(configs)){
     configs[id]={...machineConfig,tools:attach(machineConfig.tools)};
    }
-   configs[machineId]={...config,tools:attach(tools)};
+   if(machineId!=='unassigned')configs[machineId]={...config,tools:attach(tools)};
    const updatedPart={...part,machineConfigs:configs};
    if(Array.isArray(part.tools))updatedPart.tools=attach(part.tools);
    const updatedParts=[...parts];updatedParts[index]=updatedPart;
@@ -503,7 +503,7 @@ async function uploadPhoto(event){
    config.tools=toolList(config).map(tool=>toolPhotoIdentity(tool)===identity?{...tool,photoId:key}:tool);
    for(const [id,other] of Object.entries(localPart.machineConfigs||{}))localPart.machineConfigs[id]={...other,tools:Array.isArray(other.tools)?other.tools.map(tool=>toolPhotoIdentity(tool)===identity?{...tool,photoId:key}:tool):other.tools};
    if(Array.isArray(localPart.tools))localPart.tools=localPart.tools.map(tool=>toolPhotoIdentity(tool)===identity?{...tool,photoId:key}:tool);
-   saveMachineConfig(localPart,machineId,config);
+   if(machineId!=='unassigned')saveMachineConfig(localPart,machineId,config);
    if(localPart.machineId===machineId)localPart.tools=config.tools;
   }
   if(workflowPart?.id===partId){
